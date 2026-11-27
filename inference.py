@@ -3,6 +3,7 @@ import json
 import math
 import csv
 import random
+import re
 from pathlib import Path
 from shutil import copyfile
 
@@ -158,6 +159,9 @@ def render_latex(latex, output_path):
 
     if latex.startswith("$") and latex.endswith("$"):
         latex = latex.strip("$").strip()
+
+    # MathText can parse whitespace after a script operator as the script itself.
+    latex = re.sub(r"\\[^a-zA-Z]|([_^])\s+", lambda match: match[1] or match[0], latex)
 
     fig = plt.figure(figsize=(12, 3))
 
