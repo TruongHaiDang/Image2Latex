@@ -2,7 +2,9 @@ import argparse
 import json
 import math
 import csv
+import random
 from pathlib import Path
+from shutil import copyfile
 
 import numpy as np
 import torch
@@ -25,16 +27,34 @@ from train_image2latex import (
 
 ROOT = Path(__file__).resolve().parent
 
-parser = argparse.ArgumentParser(description="Recognize LaTeX formulas from images.")
+parser = argparse.ArgumentParser(description="Recognize LaTeX formulas from 10 randomly selected images.")
 parser.add_argument("--model-dir", type=Path, default=ROOT, help="Training --output-dir")
-parser.add_argument("--input-dir", type=Path, default=ROOT / "test-images")
+parser.add_argument("--input-dir", type=Path, help="Image directory (default: im2latex_cleaned/images under --model-dir)")
 parser.add_argument("--output-dir", type=Path, default=ROOT / "test-results")
 args = parser.parse_args()
 
 CHECKPOINT = args.model_dir / "im2latex_checkpoints/best_model.pt"
 PREPARED_DIR = args.model_dir / "im2latex_cleaned"
-INPUT_DIR = args.input_dir
+INPUT_DIR = args.input_dir if args.input_dir is not None else PREPARED_DIR / "images"
 OUTPUT_DIR = args.output_dir
+
+extensions = {
+    ".png", ".jpg", ".jpeg",
+    ".bmp", ".webp", ".tif", ".tiff"
+}
+
+if not INPUT_DIR.is_dir():
+    parser.error(f"Image directory does not exist: {INPUT_DIR}")
+
+available_images = [
+    path for path in INPUT_DIR.iterdir()
+    if path.is_file() and path.suffix.lower() in extensions
+]
+if not available_images:
+    parser.error(f"No supported image files in {INPUT_DIR}")
+
+image_paths = random.sample(available_images, k=min(10, len(available_images)))
+print(f"Selected {len(image_paths)} of {len(available_images)} images from {INPUT_DIR}")
 
 DEVICE = torch.device(
     "cuda" if torch.cuda.is_available() else "cpu"
@@ -162,20 +182,7 @@ def render_latex(latex, output_path):
         plt.close(fig)
 
 
-# ==================== PROCESS ALL IMAGES ====================
-
-extensions = {
-    ".png", ".jpg", ".jpeg",
-    ".bmp", ".webp", ".tiff"
-}
-
-image_paths = sorted(
-    path for path in INPUT_DIR.iterdir()
-    if path.is_file()
-    and path.suffix.lower() in extensions
-)
-
-print("Total images:", len(image_paths))
+# ==================== PROCESS SAMPLED IMAGES ====================
 
 results = []
 
@@ -193,6 +200,10 @@ for index, path in enumerate(image_paths, start=1):
     }
 
     try:
+        original_path = OUTPUT_DIR / f"{path.stem}_original{path.suffix}"
+        copyfile(path, original_path)
+        print("Original:", original_path)
+
         latex, reached_eos, token_count = predict(path)
 
         result["latex"] = latex

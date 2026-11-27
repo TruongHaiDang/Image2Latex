@@ -1,1 +1,6 @@
 .DS_Store
+data/
+im2latex_cleaned/
+im2latex_checkpoints/
+test-results/
+__pycache__/
