@@ -59,13 +59,11 @@ def main():
     import torch
     import yaml
     from munch import Munch
-    from transformers import PreTrainedTokenizerFast
 
     from inference_mathwriting import CHECKPOINT_DIR, latest_checkpoint, predict
     from latex_render import render_latex
     from pix2tex.dataset.dataset import Im2LatexDataset
     from pix2tex.dataset.handwriting import mathwriting_samples, save_handwriting_image
-    from pix2tex.dataset.transforms import test_transform
     from pix2tex.models import get_model
     from pix2tex.utils import parse_args, post_process, seed_everything
 
@@ -91,11 +89,13 @@ def main():
     seed_everything(seed)
     config = parse_args(Munch(yaml.safe_load(config_path.read_text(encoding="utf-8"))),
                         no_cuda=args.no_cuda, debug=True)
-    dataset = Im2LatexDataset(test=True, batchsize=1, pad=config.pad, max_seq_len=config.max_seq_len,
-                              min_dimensions=config.min_dimensions, max_dimensions=config.max_dimensions)
+    dataset = Im2LatexDataset()
     dataset.patch_size = config.patch_size
-    dataset.tokenizer = PreTrainedTokenizerFast(tokenizer_file=config.tokenizer)
-    dataset.transform = test_transform
+    dataset.update(
+        tokenizer=config.tokenizer, max_seq_len=config.max_seq_len,
+        pad=config.pad, test=True, shuffle=False, batchsize=1,
+        min_dimensions=config.min_dimensions, max_dimensions=config.max_dimensions,
+    )
     model = get_model(config)
     model.load_state_dict(torch.load(checkpoint, map_location="cpu", weights_only=True))
     model.eval()
