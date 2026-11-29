@@ -3,6 +3,7 @@ albumentations==1.3.1
 einops==0.6.1
 imagesize
 Levenshtein
+matplotlib
 munch
 numpy<2
 opencv-python-headless<4.12

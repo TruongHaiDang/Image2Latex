@@ -3,7 +3,6 @@ import json
 import math
 import csv
 import random
-import re
 from pathlib import Path
 from shutil import copyfile
 
@@ -11,9 +10,7 @@ import numpy as np
 import torch
 from PIL import Image, ImageOps
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+from latex_render import render_latex
 
 from train_image2latex import (
     TOKENIZER_FILE,
@@ -150,40 +147,6 @@ def predict(path):
 
     tokens, = generate_tokens(model, images, image_mask, tokenizer)
     return tokenizer.decode(tokens), tokenizer.eos in tokens, len(tokens)
-
-
-# ==================== RENDER LATEX ====================
-
-def render_latex(latex, output_path):
-    latex = latex.strip()
-
-    if latex.startswith("$") and latex.endswith("$"):
-        latex = latex.strip("$").strip()
-
-    # MathText can parse whitespace after a script operator as the script itself.
-    latex = re.sub(r"\\[^a-zA-Z]|([_^])\s+", lambda match: match[1] or match[0], latex)
-
-    fig = plt.figure(figsize=(12, 3))
-
-    try:
-        fig.text(
-            0.5,
-            0.5,
-            f"${latex}$",
-            fontsize=24,
-            ha="center",
-            va="center"
-        )
-
-        fig.savefig(
-            output_path,
-            dpi=200,
-            bbox_inches="tight",
-            pad_inches=0.2,
-            facecolor="white"
-        )
-    finally:
-        plt.close(fig)
 
 
 # ==================== PROCESS SAMPLED IMAGES ====================

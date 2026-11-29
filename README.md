@@ -31,6 +31,15 @@ python -m pix2tex.train --config data/pix2tex/mathwriting/config.yaml
 
 Checkpoint mới nằm tại `pix2tex_checkpoints/mathwriting/`. Tập test giữ riêng tại `data/pix2tex/mathwriting/test.pkl`.
 
+Test ngẫu nhiên 10 ảnh từ tập test. Script tự chọn checkpoint có epoch và step cao nhất, rồi lưu ảnh gốc, LaTeX `.tex`, ảnh render `*_predicted.png` và `results.csv` trong `test-results/pix2tex-mathwriting/`. Nếu MathText gặp cú pháp chưa hỗ trợ, lỗi được ghi vào CSV và các ảnh còn lại vẫn được xử lý.
+
+```sh
+python -m pip install -r requirements-pix2tex.txt
+python inference_mathwriting.py
+```
+
+Thêm `--seed 42` để dùng lại cùng 10 ảnh khi so sánh checkpoint. Thêm `--checkpoint` và đường dẫn file `.pth` để chọn checkpoint khác.
+
 ### CROHME 2023
 
 Tải [bộ chính thức từ Zenodo](https://zenodo.org/records/8428035). Script ghép mỗi PNG offline với nhãn LaTeX trong InkML tương ứng trên cùng split. Ảnh chỉ có nhãn SymLG và mẫu chỉ có nét bút InkML nằm ngoài tập đã chuẩn bị.
