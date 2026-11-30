@@ -4,8 +4,6 @@ im2latex_cleaned/
 im2latex_checkpoints/
 test-results/
 __pycache__/
-/pix2tex/model/checkpoints/
-/pix2tex_checkpoints/
 /checkpoints/
 /wandb/
 /.venv/
