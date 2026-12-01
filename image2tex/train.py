@@ -16,6 +16,9 @@ from .data import SOURCES, BucketBatches, FormulaDataset, collate
 from .model import PAD, Image2Tex, ModelConfig, load_checkpoint, save_checkpoint, validate_tokenizer
 
 
+CHECKPOINT_DIR = Path(__file__).resolve().parents[1] / "checkpoints"
+
+
 def train_tokenizer(samples):
     tokenizer = Tokenizer(models.BPE(unk_token="[UNK]"))
     tokenizer.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
@@ -54,6 +57,10 @@ def run_epoch(model, loader, device, optimizer=None):
 
 
 def train(args):
+    output_dir = args.output_dir
+    if output_dir is None:
+        output_dir = args.resume.parent if args.resume else CHECKPOINT_DIR
+
     torch.manual_seed(args.seed)
     random.seed(args.seed)
     device = torch.device(args.device)
@@ -83,15 +90,15 @@ def train(args):
     if first_epoch > args.epochs:
         raise ValueError(f"Set --epochs to at least {first_epoch} to continue training")
 
-    args.output_dir.mkdir(parents=True, exist_ok=True)
-    best_path = args.output_dir / "best.pt"
-    latest_path = args.output_dir / "latest.pt"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    best_path = output_dir / "best.pt"
+    latest_path = output_dir / "latest.pt"
     if latest_path.exists() and (args.resume is None or args.resume.resolve() != latest_path.resolve()):
         raise ValueError(f"{latest_path} already exists. Resume it or choose another output directory")
     if args.resume and not best_path.exists():
         best_loss = float("inf")
 
-    with TemporaryDirectory(prefix="images-", dir=args.output_dir) as cache:
+    with TemporaryDirectory(prefix="images-", dir=output_dir) as cache:
         loaders = {}
         for split in ("train", "val"):
             print(f"Indexing {split}", flush=True)
@@ -127,13 +134,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", choices=SOURCES, default="mathwriting")
     parser.add_argument("--data-dir", required=True, type=Path)
-    parser.add_argument("--output-dir", type=Path, default=Path("checkpoints/image2tex"))
+    parser.add_argument(
+        "--output-dir", type=Path,
+        help="Directory for checkpoints (default: repository checkpoints/, or the --resume file's directory)",
+    )
     parser.add_argument("--tokenizer", type=Path)
     checkpoint = parser.add_mutually_exclusive_group()
     checkpoint.add_argument("--weights", type=Path, help="Initialize model weights with a fresh optimizer")
     checkpoint.add_argument("--resume", type=Path, help="Continue from an Image2Tex training checkpoint")
     parser.add_argument("--epochs", type=int, default=5, help="Total epochs including completed epochs")
-    parser.add_argument("--batch-size", type=int, default=8)
+    parser.add_argument("--batch-size", type=int, default=16,
+                        help="Maximum samples per batch (default: %(default)s)")
     parser.add_argument("--workers", type=int, default=0)
     parser.add_argument("--lr", type=float, default=1e-4)
     parser.add_argument("--seed", type=int, default=42)
