@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you use Image2Tex in your research, please cite this software."
+type: software
+title: "Image2Tex"
+authors:
+  - family-names: "Trương"
+    given-names: "Hải Đăng"
+version: "0.1.0"
+repository-code: "https://github.com/TruongHaiDang/Image2Latex"

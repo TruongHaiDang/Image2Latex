@@ -1,98 +1,97 @@
 # Image2Tex
 
-Nhận dạng công thức LaTeX từ ảnh. [Model](image2tex/model.py) dùng ResNetV2, Vision Transformer và decoder tự hồi quy. [Train](image2tex/train.py) và [inference](image2tex/inference.py) chạy trực tiếp bằng Python.
+Train a model to recognize LaTeX from images of individual math formulas. Image2Tex uses a ResNetV2 and Vision Transformer encoder with an autoregressive decoder.
 
-Chạy các khối lệnh `sh` trực tiếp trong terminal từ thư mục gốc của repo. Khi sao chép, bắt đầu từ lệnh đầu tiên trong khối, ví dụ `mkdir` hoặc `python -m`.
+![Image2Tex architecture showing the visual encoder, decoder cross-attention, and autoregressive token generation](docs/architecture.svg)
 
-## Cài đặt
+[Architecture and methods](docs/architecture.md) · [Cite Image2Tex](CITATION.cff)
 
-Trong Lightning AI Studio, dùng cặp PyTorch và torchvision tương thích với CUDA của Studio.
+## Install
 
-```sh
-python -m pip install -r requirements.txt
-```
-
-## Inference
-
-Checkpoint Image2Tex chứa trọng số, cấu hình model và tokenizer. Checkpoint nằm ngoài Git. Sau khi huấn luyện, dùng `checkpoints/best.pt` và thay `formula.png` bằng đường dẫn ảnh cần nhận dạng.
+Run the commands in a POSIX shell with Python 3.10 or later and Git. On a CUDA machine, use a PyTorch and torchvision build compatible with your driver. The command selects CUDA when available and otherwise runs on CPU.
 
 ```sh
-python -m image2tex.inference formula.png --checkpoint checkpoints/best.pt
+git clone https://github.com/TruongHaiDang/Image2Latex.git &&
+cd Image2Latex &&
+python -m pip install '.[mathwriting]'
 ```
 
-Có thể truyền nhiều ảnh. Nếu dùng file trọng số `.pth` cũ, thêm `--tokenizer /duong/dan/tokenizer.json` trỏ tới tokenizer đã dùng khi huấn luyện. Dùng `--temperature 0` để giải mã greedy.
+Run the remaining commands from the `Image2Latex` directory.
 
-## Tải dữ liệu MathWriting-human
+## Download MathWriting and train
 
-Nếu terminal chưa có lệnh `hf`, cài Hugging Face CLI vào môi trường Python đang dùng.
-
-```sh
-python -m pip install -U huggingface_hub
-```
-
-Chạy từ thư mục gốc của repo để tải 4 file Parquet (khoảng 1,2 GB).
+This downloads the full train and validation splits (about 1.2 GB) and trains for five epochs. Use a CUDA GPU for full-dataset training. Keep disk space available for the downloaded files, the image cache, and the checkpoints.
 
 ```sh
 hf download deepcopy/MathWriting-human \
   default/train/0000.parquet default/train/0001.parquet default/train/0002.parquet default/val/0000.parquet \
-  --repo-type dataset --revision refs/convert/parquet --local-dir data/mathwriting-human
+  --repo-type dataset --revision refs/convert/parquet --local-dir data/mathwriting-human &&
+image2tex train --source mathwriting --data-dir data/mathwriting-human \
+  --output-dir checkpoints/mathwriting --epochs 5
 ```
 
-Dữ liệu train nằm trong `data/mathwriting-human/default/train/` và dữ liệu validation nằm trong `data/mathwriting-human/default/val/`. Lệnh train bên dưới dùng `--data-dir data/mathwriting-human`.
+The first completed epoch writes `checkpoints/mathwriting/best.pt` and `checkpoints/mathwriting/latest.pt`. Subsequent epochs update `latest.pt` and replace `best.pt` when validation loss improves. Both checkpoints contain the weights, model config, and tokenizer. [MathWriting-human](https://huggingface.co/datasets/deepcopy/MathWriting-human)
 
-## Tải dữ liệu IM2LaTeX-100K
+## Predict
 
-Tải bộ `shahrukhkhan/im2latex100k` bằng Kaggle CLI hoặc tải ZIP trên trang [IM2LaTeX-100K](https://www.kaggle.com/datasets/shahrukhkhan/im2latex100k) và giải nén vào `data/im2latex100k/`.
+Paste this block and enter the path to your formula image when prompted. The command loads the checkpoint produced above and prints the recognized LaTeX to standard output.
 
 ```sh
-python -m pip install -U kaggle
-kaggle datasets download shahrukhkhan/im2latex100k -p data/im2latex100k --unzip
+printf 'Formula image path: '
+IFS= read -r image_path &&
+image2tex predict --checkpoint checkpoints/mathwriting/best.pt --temperature 0 -- "$image_path"
 ```
 
-Thư mục giải nén cần có `im2latex_train.csv`, `im2latex_validate.csv` và `formula_images_processed/`. Chạy train từ đầu với bộ này bằng lệnh sau.
+## Python API
+
+Install the Image2Tex package in your application's Python environment. Import `Predictor` from `image2tex` and construct it with the path to your trained checkpoint. Reuse the instance across images. Its `predict(image)` method accepts a path or encoded image bytes and returns a `Prediction` with `latex` and `reached_eos` fields. Greedy decoding is the default.
+
+The public API and prediction flow are in [inference.py](image2tex/inference.py). See [data.py](image2tex/data.py) for preprocessing and dataset readers, [model.py](image2tex/model.py) for architecture and checkpoint loading, and [train.py](image2tex/train.py) for training.
+
+## Train on another dataset
+
+### IM2LaTeX-100K
+
+Configure Kaggle CLI credentials before running this block. It downloads and extracts the dataset, then writes the best model to `checkpoints/im2latex100k/best.pt`. [IM2LaTeX-100K](https://www.kaggle.com/datasets/shahrukhkhan/im2latex100k)
 
 ```sh
-python -m image2tex.train --source im2latex100k --data-dir data/im2latex100k --output-dir checkpoints/image2tex-im2latex100k
+python -m pip install kaggle &&
+kaggle datasets download shahrukhkhan/im2latex100k -p data/im2latex100k --unzip &&
+image2tex train --source im2latex100k --data-dir data/im2latex100k \
+  --output-dir checkpoints/im2latex100k
 ```
 
-## Tải dữ liệu CROHME 2023
+### CROHME 2023
 
-Tải và giải nén `CROHME23.zip` (khoảng 1,8 GB) từ [Zenodo](https://zenodo.org/records/8428035).
+Install `curl` and `unzip` before running this block. It downloads and extracts the dataset, then writes the best model to `checkpoints/crohme2023/best.pt`. [CROHME 2023](https://zenodo.org/records/8428035)
 
 ```sh
 mkdir -p data/crohme2023 &&
-  curl -fL --retry 3 'https://zenodo.org/records/8428035/files/CROHME23.zip?download=1' \
-    -o data/crohme2023/CROHME23.zip.part &&
-  mv data/crohme2023/CROHME23.zip.part data/crohme2023/CROHME23.zip &&
-  unzip -oq data/crohme2023/CROHME23.zip -d data/crohme2023
+curl -fL --retry 3 'https://zenodo.org/records/8428035/files/CROHME23.zip?download=1' \
+  -o data/crohme2023/CROHME23.zip.part &&
+mv data/crohme2023/CROHME23.zip.part data/crohme2023/CROHME23.zip &&
+unzip -oq data/crohme2023/CROHME23.zip -d data/crohme2023 &&
+image2tex train --source crohme2023 --data-dir data/crohme2023 \
+  --output-dir checkpoints/crohme2023
 ```
 
-Image2Tex tự tìm thư mục chứa `IMG/` và `INKML/` bên dưới `data/crohme2023/`. Chạy train từ đầu với bộ này bằng lệnh sau.
+### Your own dataset
+
+Put images and UTF-8 manifests named `train.csv` and `val.csv` under `data/my-formulas/`. Each manifest needs `image` and `latex` columns. Image paths are relative to `data/my-formulas/`. Use CSV quoting for labels containing commas or double quotes.
 
 ```sh
-python -m image2tex.train --source crohme2023 --data-dir data/crohme2023 --output-dir checkpoints/image2tex-crohme2023
+image2tex train --source csv --data-dir data/my-formulas --output-dir checkpoints/my-formulas
 ```
 
-## Train
+## Resume training
 
-Mọi lệnh huấn luyện dùng batch size mặc định là 16. Dùng `--batch-size` để thay đổi.
-
-`--source mathwriting` đọc các shard Parquet tại `default/train/` và `default/val/` bên trong thư mục dữ liệu [MathWriting-human](https://huggingface.co/datasets/deepcopy/MathWriting-human). Có thể dùng `--source im2latex100k` với CSV và thư mục `formula_images_processed`, hoặc `--source crohme2023` với các cặp ảnh PNG và nhãn InkML trong `IMG/{train,val}` và `INKML/{train,val}`.
-
-Huấn luyện MathWriting từ đầu để tạo `checkpoints/best.pt` và `checkpoints/latest.pt`. Image2Tex tạo tokenizer từ tập train nếu không có `--tokenizer`.
+This continues the MathWriting run from `latest.pt` until it reaches eight total epochs.
 
 ```sh
-python -m image2tex.train --data-dir data/mathwriting-human
+image2tex train --source mathwriting --data-dir data/mathwriting-human \
+  --resume checkpoints/mathwriting/latest.pt --epochs 8
 ```
 
-Sau đó có thể fine-tune từ checkpoint tốt nhất của lần huấn luyện MathWriting với optimizer mới.
+Use `--weights` instead of `--resume` when starting a new run with existing weights and a fresh optimizer. Use a fresh output directory for each new run. Run `image2tex train --help` or `image2tex predict --help` for all options.
 
-```sh
-python -m image2tex.train --data-dir data/mathwriting-human --weights checkpoints/best.pt --output-dir checkpoints/image2tex-finetune
-```
-
-Mặc định, checkpoint được lưu trong `checkpoints/` ở thư mục gốc của repo. Dùng `--output-dir` để lưu từng lần huấn luyện vào thư mục riêng. Mỗi epoch lưu `latest.pt`. Checkpoint có validation loss thấp nhất được lưu vào `best.pt`. Dùng `--resume` với `latest.pt` để tiếp tục cùng optimizer, và đặt `--epochs` bằng tổng số epoch mong muốn. Khi resume, mặc định checkpoint được lưu cùng thư mục với file đã đọc.
-
-```sh
-python -m image2tex.train --data-dir data/mathwriting-human --resume checkpoints/image2tex-finetune/latest.pt --epochs 8
-```
+The ResNetV2 and Vision Transformer encoder derives from pix2tex. See the [pix2tex MIT notice](LICENSE-pix2tex).

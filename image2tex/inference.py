@@ -3,6 +3,7 @@
 import argparse
 import math
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 import torch
@@ -28,23 +29,56 @@ def predict(model, tokenizer, source, temperature=0.2):
     return latex.strip(), reached_eos
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+@dataclass(frozen=True)
+class Prediction:
+    """Decoded LaTeX and whether the decoder emitted an end-of-sequence token."""
+
+    latex: str
+    reached_eos: bool
+
+
+class Predictor:
+    """Load an Image2Tex checkpoint once and reuse it across images."""
+
+    def __init__(
+        self,
+        checkpoint: str | Path,
+        *,
+        device: str | torch.device | None = None,
+        tokenizer: str | Path | None = None,
+    ):
+        self.device = torch.device(
+            device if device is not None else ("cuda" if torch.cuda.is_available() else "cpu")
+        )
+        model, self.tokenizer, _ = load_checkpoint(checkpoint, tokenizer)
+        self.model = model.to(self.device).eval()
+
+    def predict(
+        self, image: str | Path | bytes, *, temperature: float = 0
+    ) -> Prediction:
+        """Read an image path or encoded image bytes. Zero selects greedy decoding."""
+        if not math.isfinite(temperature) or temperature < 0:
+            raise ValueError("temperature must be finite and nonnegative")
+        latex, reached_eos = predict(self.model, self.tokenizer, image, temperature)
+        return Prediction(latex=latex, reached_eos=reached_eos)
+
+
+def main(argv=None, *, prog=None):
+    parser = argparse.ArgumentParser(prog=prog, description=__doc__)
     parser.add_argument("images", type=Path, nargs="+")
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--tokenizer", type=Path, help="Training tokenizer for a weights-only checkpoint")
     parser.add_argument("--temperature", type=float, default=0.2, help="Use 0 for greedy decoding")
-    parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
-    args = parser.parse_args()
+    parser.add_argument("--device", help="Device such as cpu or cuda:0 (default: auto)")
+    args = parser.parse_args(argv)
     if not math.isfinite(args.temperature) or args.temperature < 0:
         parser.error("--temperature must be finite and nonnegative")
     try:
-        model, tokenizer, _ = load_checkpoint(args.checkpoint, args.tokenizer)
-        model.to(args.device).eval()
+        predictor = Predictor(args.checkpoint, device=args.device, tokenizer=args.tokenizer)
         for path in args.images:
-            latex, reached_eos = predict(model, tokenizer, path, args.temperature)
-            print(latex if len(args.images) == 1 else f"{path}\t{latex}")
-            if not reached_eos:
+            result = predictor.predict(path, temperature=args.temperature)
+            print(result.latex if len(args.images) == 1 else f"{path}\t{result.latex}")
+            if not result.reached_eos:
                 print(f"{path}: token limit reached before EOS", file=sys.stderr)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")

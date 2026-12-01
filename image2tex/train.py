@@ -1,6 +1,7 @@
 """Train or fine-tune Image2Tex on paired formula images and LaTeX."""
 
 import argparse
+import math
 import random
 from dataclasses import replace
 from itertools import islice
@@ -16,7 +17,7 @@ from .data import SOURCES, BucketBatches, FormulaDataset, collate
 from .model import PAD, Image2Tex, ModelConfig, load_checkpoint, save_checkpoint, validate_tokenizer
 
 
-CHECKPOINT_DIR = Path(__file__).resolve().parents[1] / "checkpoints"
+CHECKPOINT_DIR = Path("checkpoints")
 
 
 def train_tokenizer(samples):
@@ -63,7 +64,7 @@ def train(args):
 
     torch.manual_seed(args.seed)
     random.seed(args.seed)
-    device = torch.device(args.device)
+    device = torch.device(args.device or ("cuda" if torch.cuda.is_available() else "cpu"))
 
     def samples(split):
         return islice(SOURCES[args.source](args.data_dir, split), args.limit_per_split)
@@ -130,13 +131,13 @@ def train(args):
                   f"val loss {val_loss:.4f} | val token accuracy {val_accuracy:.2%}", flush=True)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(argv=None, *, prog=None):
+    parser = argparse.ArgumentParser(prog=prog, description=__doc__)
     parser.add_argument("--source", choices=SOURCES, default="mathwriting")
     parser.add_argument("--data-dir", required=True, type=Path)
     parser.add_argument(
         "--output-dir", type=Path,
-        help="Directory for checkpoints (default: repository checkpoints/, or the --resume file's directory)",
+        help="Directory for checkpoints (default: ./checkpoints, or the --resume file's directory)",
     )
     parser.add_argument("--tokenizer", type=Path)
     checkpoint = parser.add_mutually_exclusive_group()
@@ -149,9 +150,9 @@ def main():
     parser.add_argument("--lr", type=float, default=1e-4)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--limit-per-split", type=int)
-    parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
-    args = parser.parse_args()
-    if min(args.epochs, args.batch_size) < 1 or args.workers < 0 or args.lr <= 0:
+    parser.add_argument("--device", help="Device such as cpu or cuda:0 (default: auto)")
+    args = parser.parse_args(argv)
+    if min(args.epochs, args.batch_size) < 1 or args.workers < 0 or not 0 < args.lr < math.inf:
         parser.error("Use positive epochs, batch size and learning rate, and nonnegative workers")
     if args.limit_per_split is not None and args.limit_per_split < 1:
         parser.error("--limit-per-split must be positive")

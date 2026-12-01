@@ -4,6 +4,7 @@ import csv
 import random
 from collections import defaultdict
 from io import BytesIO
+from pathlib import Path
 from xml.etree import ElementTree
 
 import numpy as np
@@ -16,7 +17,10 @@ from .model import BOS, EOS, PAD
 
 
 def mathwriting(root, split):
-    import pyarrow.parquet as pq
+    try:
+        import pyarrow.parquet as pq
+    except ImportError as exc:
+        raise ValueError("MathWriting requires PyArrow. Install image2tex with the [train] extra.") from exc
 
     files = sorted((root / "default" / split).glob("*.parquet"))
     if not files:
@@ -31,15 +35,22 @@ def mathwriting(root, split):
 def im2latex(root, split):
     suffix = "validate" if split == "val" else split
     manifest = next(iter(sorted(root.rglob(f"im2latex_{suffix}.csv"))), None)
-    images = next((path for path in sorted(root.rglob("formula_images_processed"))
-                   if path.is_dir()), None)
-    if manifest is None or images is None:
+    image_dirs = [
+        path for path in sorted(root.rglob("formula_images_processed")) if path.is_dir()
+    ]
+    if manifest is None or not image_dirs:
         raise FileNotFoundError(f"Missing {suffix} CSV or formula_images_processed in {root}")
     with manifest.open(encoding="utf-8-sig", newline="") as file:
         for row in csv.DictReader(file):
-            path = images / row["image"].strip()
-            if not path.is_file() and not path.suffix:
-                path = path.with_suffix(".png")
+            name = row["image"].strip()
+            filenames = (name,) if Path(name).suffix else (name, f"{name}.png")
+            path = next(
+                (directory / filename for directory in image_dirs for filename in filenames
+                 if (directory / filename).is_file()),
+                None,
+            )
+            if path is None:
+                raise FileNotFoundError(f"{manifest}: image {name!r} missing in {root}")
             yield path, row["formula"]
 
 
@@ -76,7 +87,27 @@ def crohme(root, split):
             yield path, formula.removeprefix("$").removesuffix("$").strip()
 
 
-SOURCES = {"mathwriting": mathwriting, "im2latex100k": im2latex, "crohme2023": crohme}
+def csv_formulas(root, split):
+    """Read image paths and LaTeX strings from a split manifest."""
+    manifest = root / f"{split}.csv"
+    with manifest.open(encoding="utf-8-sig", newline="") as file:
+        rows = csv.DictReader(file)
+        if not {"image", "latex"}.issubset(rows.fieldnames or []):
+            raise ValueError(f"{manifest}: expected columns image and latex")
+        for row in rows:
+            path = (row["image"] or "").strip()
+            formula = row["latex"]
+            if not path or not formula or not formula.strip():
+                raise ValueError(f"{manifest}:{rows.line_num}: image and latex are required")
+            yield root / path, formula
+
+
+SOURCES = {
+    "mathwriting": mathwriting,
+    "im2latex100k": im2latex,
+    "crohme2023": crohme,
+    "csv": csv_formulas,
+}
 
 
 def load_image(source, config):

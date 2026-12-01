@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "image2tex"
+version = "0.1.0"
+description = "Train and run image-to-LaTeX formula recognition"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.8",
+    "torchvision>=0.23",
+    "timm==0.5.4",
+    "x-transformers==0.15.0",
+    "tokenizers>=0.21,<1",
+    "numpy",
+    "Pillow>=9.1",
+]
+
+[project.optional-dependencies]
+train = ["pyarrow>=12"]
+mathwriting = ["pyarrow>=12", "huggingface_hub>=0.34"]
+
+[project.scripts]
+image2tex = "image2tex.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["image2tex*"]
