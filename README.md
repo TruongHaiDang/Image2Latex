@@ -32,6 +32,10 @@ image2tex train --source mathwriting --data-dir data/mathwriting-human \
 
 The first completed epoch writes `checkpoints/mathwriting/best.pt` and `checkpoints/mathwriting/latest.pt`. Subsequent epochs update `latest.pt` and replace `best.pt` when validation loss improves. Both checkpoints contain the weights, model config, and tokenizer. [MathWriting-human](https://huggingface.co/datasets/deepcopy/MathWriting-human)
 
+## Download a checkpoint
+
+You can download a pretrained model checkpoint from [Kaggle Models](https://www.kaggle.com/models/ngtrnghi/image2latex).
+
 ## Predict
 
 Paste this block and enter the path to your formula image when prompted. The command loads the checkpoint produced above and prints the recognized LaTeX to standard output.
