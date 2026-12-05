@@ -40,6 +40,8 @@ You can download a pretrained model checkpoint from [Kaggle Models](https://www.
 
 [Download the Image2Tex demo app](https://1drv.ms/u/c/6241281cf752d04c/IQDYpAzunskhTZRy0vNAqw2LAeeE_Yjry9eLIXGFZ1jm1xE?e=rveCgg).
 
+Apple silicon only.
+
 ## Predict
 
 Paste this block and enter the path to your formula image when prompted. The command loads the checkpoint produced above and prints the recognized LaTeX to standard output.
